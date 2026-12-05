@@ -1,11 +1,12 @@
 (() => {
 'use strict';
 const $=s=>document.querySelector(s),MAX=200,EXT=['jpg','png','webp','jpeg'];
-const el={ids:$('#cardIds'),count:$('#inputCount'),file:$('#fileInput'),fileName:$('#fileName'),preview:$('#previewButton'),clear:$('#clearButton'),proxy:$('#proxyUrl'),save:$('#saveSettingsButton'),settings:$('#settingsStatus'),result:$('#resultCount'),bar:$('#progressBar'),status:$('#statusText'),grid:$('#cardGrid'),zip:$('#zipButton')};
+const IMAGE_PROXY='https://dm-card-image-proxy.tcg-nekosuzuki.workers.dev/';
+const el={ids:$('#cardIds'),count:$('#inputCount'),file:$('#fileInput'),fileName:$('#fileName'),preview:$('#previewButton'),clear:$('#clearButton'),result:$('#resultCount'),bar:$('#progressBar'),status:$('#statusText'),grid:$('#cardGrid'),zip:$('#zipButton')};
 let cards=[],busy=false;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function parse(text){const seen=new Set(),entries=[],errors=[];text.split(/\r?\n/).forEach((line,i)=>{line=line.trim();if(!line||line.startsWith('#'))return;const sep=['\t','|',','].find(x=>line.includes(x));const parts=sep?line.split(sep):[line];const id=parts.shift().trim(),name=parts.join(sep||'').trim();if(!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(id)){errors.push((i+1)+'行目のID形式が不正です');return}if(!seen.has(id.toLowerCase())){seen.add(id.toLowerCase());entries.push({id,name})}});return{entries,errors}}
-function proxyUrl(id,ext){const base=el.proxy.value.trim();if(base){const u=new URL(base);u.searchParams.set('id',id);u.searchParams.set('ext',ext);return u.href}return 'https://dm.takaratomy.co.jp/wp-content/card/cardimage/'+encodeURIComponent(id)+'.'+ext}
+function proxyUrl(id,ext){const target='https://dm.takaratomy.co.jp/wp-content/card/cardimage/'+encodeURIComponent(id)+'.'+ext;const u=new URL(IMAGE_PROXY);u.searchParams.set('url',target);return u.href}return 'https://dm.takaratomy.co.jp/wp-content/card/cardimage/'+encodeURIComponent(id)+'.'+ext}
 function detail(id){const u=new URL('/card/detail/','https://dm.takaratomy.co.jp');u.searchParams.set('id',id);return u.href}
 function status(t){el.status.textContent=t}
 function progress(n,total){el.result.textContent=n+' / '+total;el.bar.style.width=(total?100*n/total:0)+'%'}
@@ -22,6 +23,5 @@ el.ids.addEventListener('input',()=>{const p=parse(el.ids.value);el.count.textCo
 el.preview.addEventListener('click',loadAll);el.zip.addEventListener('click',makeZip);
 el.clear.addEventListener('click',()=>{if(busy)return;el.ids.value='';cards=[];el.grid.replaceChildren();el.grid.innerHTML='<div class="empty-state">カードIDを入力してください。</div>';el.count.textContent='0件';progress(0,0);status('入力をクリアしました。');updateZip()});
 el.file.addEventListener('change',async()=>{const f=el.file.files[0];if(!f)return;el.fileName.textContent=f.name;el.ids.value=await f.text();el.ids.dispatchEvent(new Event('input'))});
-el.save.addEventListener('click',()=>{const v=el.proxy.value.trim();try{if(v){const u=new URL(v);if(u.protocol!=='https:'&&u.hostname!=='localhost')throw Error('HTTPSのURLを入力してください');localStorage.setItem('dmCardCollector.proxy',u.href.replace(/\/$/,''))}else localStorage.removeItem('dmCardCollector.proxy');el.settings.textContent='保存しました'}catch(e){el.settings.textContent=e.message}});
-try{el.ids.value=localStorage.getItem('dmCardCollector.ids')||'';el.proxy.value=localStorage.getItem('dmCardCollector.proxy')||''}catch{}el.ids.dispatchEvent(new Event('input'));el.grid.innerHTML='<div class="empty-state">カードIDを入力すると、ここに画像が表示されます。</div>';updateZip();
+try{el.ids.value=localStorage.getItem('dmCardCollector.ids')||''}catch{}el.ids.dispatchEvent(new Event('input'));el.grid.innerHTML='<div class="empty-state">カードIDを入力すると、ここに画像が表示されます。</div>';updateZip();
 })();

@@ -5,9 +5,9 @@ const IMAGE_PROXY='https://dm-card-image-proxy.tcg-nekosuzuki.workers.dev/';
 const el={ids:$('#cardIds'),count:$('#inputCount'),file:$('#fileInput'),fileName:$('#fileName'),preview:$('#previewButton'),clear:$('#clearButton'),result:$('#resultCount'),bar:$('#progressBar'),status:$('#statusText'),grid:$('#cardGrid'),zip:$('#zipButton')};
 let cards=[],busy=false;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function parse(text){const seen=new Set(),entries=[],errors=[];text.split(/\r?\n/).forEach((line,i)=>{line=line.trim();if(!line||line.startsWith('#'))return;const sep=['\t','|',','].find(x=>line.includes(x));const parts=sep?line.split(sep):[line];const id=parts.shift().trim(),name=parts.join(sep||'').trim();if(!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(id)){errors.push((i+1)+'行目のID形式が不正です');return}if(!seen.has(id.toLowerCase())){seen.add(id.toLowerCase());entries.push({id,name})}});return{entries,errors}}
-function proxyUrl(id,ext){const target='https://dm.takaratomy.co.jp/wp-content/card/cardimage/'+encodeURIComponent(id)+'.'+ext;const u=new URL(IMAGE_PROXY);u.searchParams.set('url',target);return u.href}
-function detail(id){const u=new URL('/card/detail/','https://dm.takaratomy.co.jp');u.searchParams.set('id',id);return u.href}
+function parse(text){const seen=new Set(),entries=[],errors=[];text.split(/\r?\n/).forEach((line,i)=>{line=line.trim();if(!line||line.startsWith('#'))return;const sep=['\t','|',','].find(x=>line.includes(x));const parts=sep?line.split(sep):[line];const id=parts.shift().trim(),name=parts.join(sep||'').trim();if(!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(id)){errors.push((i+1)+'行目のID形式が不正です');return}if(!seen.has(id.toLowerCase())){seen.add(id.toLowerCase());entries.push({id,name})}});return {entries,errors};}
+function proxyUrl(id,ext){const target='https://dm.takaratomy.co.jp/wp-content/card/cardimage/'+encodeURIComponent(id)+'.'+ext;const u=new URL(IMAGE_PROXY);u.searchParams.set('url',target);return u.href;}
+function detail(id){const u=new URL('/card/detail/','https://dm.takaratomy.co.jp');u.searchParams.set('id',id);return u.href;}
 function status(t){el.status.textContent=t}
 function progress(n,total){el.result.textContent=n+' / '+total;el.bar.style.width=(total?100*n/total:0)+'%'}
 function updateZip(){el.zip.disabled=busy||!cards.some(c=>c.ok)}

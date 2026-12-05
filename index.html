@@ -61,18 +61,6 @@
           <button id="clearButton" class="button button-secondary" type="button">クリア</button>
         </div>
 
-        <details class="settings">
-          <summary>画像取得の詳細設定（任意）</summary>
-          <label class="field-label" for="proxyUrl">画像プロキシURL</label>
-          <input id="proxyUrl" class="text-input" type="url" placeholder="https://your-worker.example.workers.dev">
-          <p class="field-help">
-            GitHub Pagesから公式画像をZIP化するとき、CORS制限で失敗する場合があります。
-            その場合は、自分で設置したCloudflare WorkerのURLを入力してください。
-            プロキシなしでも画像プレビューと公式ページへの移動は利用できます。
-          </p>
-          <button id="saveSettingsButton" class="button button-small button-secondary" type="button">設定を保存</button>
-          <span id="settingsStatus" class="settings-status" aria-live="polite"></span>
-        </details>
       </div>
 
       <div class="result-panel panel">
@@ -113,8 +101,8 @@
       <h2>利用上の注意</h2>
       <ul>
         <li>カード画像はデュエル・マスターズ公式サイトから参照します。公式サイトの仕様変更により、画像URLの形式が変わる可能性があります。</li>
-        <li>画像の表示と、JavaScriptによる画像データの取得（ZIP化）は別の仕組みです。プレビューできてもCORS制限でZIP化できない場合があります。</li>
-        <li>ZIP化に失敗した場合は、カードごとの「公式画像を開く」リンクを利用するか、自分で設置した画像プロキシを設定してください。</li>
+        <li>画像の取得は設定済みのCloudflare Workerを経由します。Workerが停止・削除されている場合は画像を取得できません。</li>
+        <li>ZIP化に失敗した場合は、カードIDや公式サイトの画像配信状況を確認してください。</li>
         <li>取得したカード画像の再配布・公開には権利者の許諾が必要となる場合があります。</li>
       </ul>
       <p class="official-link"><a href="https://dm.takaratomy.co.jp/card/" target="_blank" rel="noopener noreferrer">デュエル・マスターズ公式カード検索 ↗</a></p>

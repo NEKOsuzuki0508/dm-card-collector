@@ -6,7 +6,7 @@ const el={name:$('#cardName'),search:$('#searchNameButton'),next:$('#nextSearchP
 let cards=[],busy=false,searching=false,searchState={keyword:'',page:0,canNext:false};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function parse(text){const seen=new Set(),entries=[],errors=[];text.split(/\r?\n/).forEach((line,i)=>{line=line.trim();if(!line||line.startsWith('#'))return;const sep=['\t','|',','].find(x=>line.includes(x));const parts=sep?line.split(sep):[line];const id=parts.shift().trim(),name=parts.join(sep||'').trim();if(!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(id)){errors.push((i+1)+'行目のID形式が不正です');return}if(!seen.has(id.toLowerCase())){seen.add(id.toLowerCase());entries.push({id,name})}});return {entries,errors};}
-function proxyUrl(id,ext){const target='https://dm.takaratomy.co.jp/wp-content/card/cardimage/'+encodeURIComponent(id)+'.'+ext;const u=new URL(IMAGE_PROXY);u.searchParams.set('url',target);return u.href;}
+function proxyUrl(imageId,ext){const target='https://dm.takaratomy.co.jp/wp-content/card/cardimage/'+encodeURIComponent(imageId)+'.'+ext;const u=new URL(IMAGE_PROXY);u.searchParams.set('url',target);return u.href;}
 function detail(id){const u=new URL('/card/detail/','https://dm.takaratomy.co.jp');u.searchParams.set('id',id);return u.href;}
 function status(t){el.status.textContent=t}
 function progress(n,total){el.result.textContent=n+' / '+total;el.bar.style.width=(total?100*n/total:0)+'%'}
@@ -40,7 +40,8 @@ function syncManualCandidates(){
 function cardNode(c){const a=document.createElement('article');a.className='card-item';const wrap=document.createElement('div');wrap.className='card-art-wrap';const ph=document.createElement('div');ph.className='card-placeholder';ph.textContent='画像を取得しています…';wrap.append(ph);const meta=document.createElement('div');meta.className='card-meta';const name=document.createElement('div');name.className='card-name';name.textContent=c.name||'カード名未入力';const id=document.createElement('div');id.className='card-id';id.textContent=c.id;const st=document.createElement('div');st.className='card-status';st.textContent='待機中';const link=document.createElement('a');link.className='card-link';link.href=c.detailUrl||detail(c.id);link.target='_blank';link.rel='noopener noreferrer';link.textContent='公式詳細ページ ↗';meta.append(name,id,st,link);a.append(wrap,meta);c.node={wrap,ph,st};return a}
 async function loadImage(c){
   const extensions=[c.preferredExt,...EXT].filter((x,i,a)=>x&&a.indexOf(x)===i);
-  for(const ext of extensions){const src=proxyUrl(c.id,ext),img=new Image();img.className='card-art';img.alt=c.name||c.id;
+  const imageId=c.imageId||c.id;
+  for(const ext of extensions){const src=proxyUrl(imageId,ext),img=new Image();img.className='card-art';img.alt=c.name||c.id;
     const ok=await new Promise(resolve=>{img.onload=()=>resolve(true);img.onerror=()=>resolve(false);img.src=src});
     if(ok){c.url=src;c.ext=ext;c.ok=true;c.node.ph.remove();c.node.wrap.append(img);c.node.st.textContent='画像を読み込みました';c.node.st.className='card-status success';return true}
   }
@@ -70,7 +71,7 @@ async function fetchNameResults(keyword,page){
   if(!r.ok)throw Error(payload?.message||('HTTP '+r.status));
   if(!Array.isArray(payload.cards))throw Error('検索結果の形式が不正です。Workerのバージョンを確認してください。');
   if(!payload.cards.length&&payload.message)throw Error(payload.message);
-  return payload.cards.map(c=>({id:c.id,name:c.name,preferredExt:c.preferredExt||'jpg',detailUrl:c.detailUrl||'',selected:false,ok:false}));
+  return payload.cards.map(c=>({id:c.id,imageId:c.imageId||c.id,name:c.name,preferredExt:c.preferredExt||'jpg',detailUrl:c.detailUrl||'',selected:false,ok:false}));
 }
 async function searchByName(){
   if(busy||searching)return;const keyword=el.name.value.trim();if(!keyword){status('検索するカード名を入力してください。');el.name.focus();return}

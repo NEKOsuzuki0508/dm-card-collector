@@ -60,20 +60,16 @@ async function previewSelected(){
   }finally{busy=false;el.preview.disabled=false;el.clear.disabled=false;el.search.disabled=false;el.next.disabled=!searchState.canNext;updateZip()}
 }
 async function fetchNameResults(keyword,page){
-  const u=new URL(IMAGE_PROXY);u.searchParams.set('action','search');u.searchParams.set('name',keyword);u.searchParams.set('page',String(page));
-  const r=await fetch(u.href,{mode:'cors',credentials:'omit'}),html=await r.text();if(!r.ok)throw Error('HTTP '+r.status+' '+html.slice(0,160));
-  const doc=new DOMParser().parseFromString(html,'text/html'),found=[],seen=new Set(),imagePattern=/\/wp-content\/card\/(?:cardimage|cardthumb)\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,79})\.(jpg|jpeg|png|webp)/ig,candidates=[];
-  const add=(value,owner)=>{if(!value)return;const str=String(value).replace(/&amp;/g,'&').replace(/\\\//g,'/');for(const m of str.matchAll(imagePattern))candidates.push({id:m[1],ext:m[2].toLowerCase(),owner})};
-  for(const node of doc.querySelectorAll('*'))for(const attr of ['src','data-src','data-original','data-lazy-src','data-image','href','srcset','data-href','style'])add(node.getAttribute(attr),node);
-  add(doc.documentElement.innerHTML,doc.body);
-  for(const item of candidates){const key=item.id.toLowerCase();if(seen.has(key))continue;seen.add(key);
-    const owner=item.owner,box=owner?.closest?.('.cardImage,li,article,[class*="card"]')||owner?.parentElement,img=owner?.matches?.('img')?owner:owner?.querySelector?.('img');
-    const name=img?.getAttribute('alt')||img?.getAttribute('title')||owner?.getAttribute?.('data-name')||box?.querySelector?.('[class*="name"],h3,h4')?.textContent?.trim()||box?.textContent?.trim()||'';
-    let detailUrl='';const link=owner?.closest?.('a[href]')||box?.querySelector?.('a[href]'),href=owner?.getAttribute?.('data-href')||link?.getAttribute('href')||'';
-    if(href)try{const d=new URL(href,'https://dm.takaratomy.co.jp');if(d.hostname==='dm.takaratomy.co.jp'&&d.pathname.includes('/card/detail/'))detailUrl=d.href}catch{}
-    found.push({id:item.id,name,preferredExt:item.ext,detailUrl,selected:false,ok:false});
-  }
-  return found;
+  const u=new URL(IMAGE_PROXY);
+  u.searchParams.set('action','search');
+  u.searchParams.set('name',keyword);
+  u.searchParams.set('page',String(page));
+  const r=await fetch(u.href,{mode:'cors',credentials:'omit'});
+  let payload;
+  try{payload=await r.json()}catch{throw Error('WorkerがJSON形式で応答しませんでした。Cloudflare側のworker.jsを更新してください。')}
+  if(!r.ok)throw Error(payload?.message||('HTTP '+r.status));
+  if(!Array.isArray(payload.cards))throw Error('検索結果の形式が不正です。Workerのバージョンを確認してください。');
+  return payload.cards.map(c=>({id:c.id,name:c.name,preferredExt:c.preferredExt||'jpg',detailUrl:c.detailUrl||'',selected:false,ok:false}));
 }
 async function searchByName(){
   if(busy||searching)return;const keyword=el.name.value.trim();if(!keyword){status('検索するカード名を入力してください。');el.name.focus();return}

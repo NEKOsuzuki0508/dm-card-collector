@@ -4,7 +4,16 @@ const BASE=OFFICIAL+'/wp-content/card/cardimage/';
 const EXTS=new Set(['jpg','jpeg','png','webp']);
 const ID=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/;
 function cors(origin,type='text/plain; charset=utf-8'){
-  return {'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Vary':'Origin','X-Content-Type-Options':'nosniff','Content-Type':type};
+  const headers={
+    'Access-Control-Allow-Methods':'GET, OPTIONS',
+    'Access-Control-Allow-Headers':'Content-Type',
+    'Vary':'Origin',
+    'X-Content-Type-Options':'nosniff',
+    'Content-Type':type
+  };
+  // Ordinary <img> requests may omit Origin. Do not emit an empty ACAO header.
+  if(origin)headers['Access-Control-Allow-Origin']=origin;
+  return headers;
 }
 function reply(data,origin,status=200){
   return new Response(JSON.stringify(data),{status,headers:{...cors(origin,'application/json; charset=utf-8'),'Cache-Control':'no-store'}});
@@ -264,11 +273,24 @@ async function image(requestUrl,origin){
 export default{
   async fetch(request,env){
     const u=new URL(request.url),origin=request.headers.get('Origin')||'';
-    if(!ALLOWED_ORIGINS.has(origin))return new Response('Origin not allowed.',{status:403});
-    if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors(origin)});
+    const action=u.searchParams.get('action')||'';
+
+    if(request.method==='OPTIONS'){
+      if(!ALLOWED_ORIGINS.has(origin))return new Response('Origin not allowed.',{status:403});
+      return new Response(null,{status:204,headers:cors(origin)});
+    }
     if(request.method!=='GET')return new Response('Method not allowed.',{status:405,headers:cors(origin)});
-    if(u.searchParams.get('action')==='inspect')return inspectSearch(u,origin,env);
-    if(u.searchParams.get('action')==='search')return search(u,origin,env);
+
+    // Search and diagnostics are API endpoints and require an explicitly allowed browser origin.
+    if(action==='inspect'||action==='search'){
+      if(!ALLOWED_ORIGINS.has(origin))return new Response('Origin not allowed.',{status:403});
+      if(action==='inspect')return inspectSearch(u,origin,env);
+      return search(u,origin,env);
+    }
+
+    // Image elements commonly make no-Origin GET requests. Permit those only through
+    // image(), which validates the official host, card-image path, ID, and extension.
+    if(origin&&!ALLOWED_ORIGINS.has(origin))return new Response('Origin not allowed.',{status:403});
     return image(u,origin);
   }
 };

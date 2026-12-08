@@ -35,11 +35,70 @@ function normalizeName(s){
   return String(s||'').normalize('NFKC').toLocaleLowerCase('ja').replace(/[\s\p{P}\p{S}]/gu,'');
 }
 function attributeMap(item){
-  const map={};for(const a of item.attributes||[])map[a.name]=a.value;return map;
+  const map={};for(const a of item.attributes||[])map[String(a.name||'').toLowerCase()]=a.value;return map;
 }
-async function getCardName(detailUrl){
-  const r=await fetch(detailUrl,{headers:{'Accept':'text/html,application/xhtml+xml','Accept-Language':'ja,en-US;q=0.8,en;q=0.6','Referer':OFFICIAL+'/card/'}});
-  if(!r.ok)return '';return extractCardName(await r.text());
+function cleanCardTitle(value){
+  const name=cleanText(value).replace(/\\s*\\|\\s*デュエル・マスターズ.*$/,'').trim();
+  if(!name||name==='カード検索'||name==='デュエル・マスターズ')return '';
+  return name;
+}
+function extractCardName(html){
+  const metaTags=String(html||'').match(/<meta\\b[^>]*>/gi)||[];
+  for(const tag of metaTags){
+    const attrs={property:readAttr(tag,'property').toLowerCase(),name:readAttr(tag,'name').toLowerCase(),content:readAttr(tag,'content')};
+    if(attrs.property==='og:title'||attrs.name==='twitter:title'){
+      const value=cleanCardTitle(attrs.content);if(value)return value;
+    }
+  }
+  for(const tagName of ['h1','h2','title']){
+    const re=new RegExp('<'+tagName+'\\\\b[^>]*>([\\\\s\\\\S]*?)<\\\\/'+tagName+'>','i');
+    const m=String(html||'').match(re);
+    if(m){const value=cleanCardTitle(m[1]);if(value)return value;}
+  }
+  return '';
+}
+function extractScrapedCardName(payload){
+  const groups=Array.isArray(payload?.result)?payload.result:[];
+  const preferred=['meta[property="og:title"]','meta[name="twitter:title"]','title','h1','h2'];
+  for(const selector of preferred){
+    const group=groups.find(x=>x.selector===selector);
+    for(const item of group?.results||[]){
+      const attrs=attributeMap(item);
+      const value=cleanCardTitle(attrs.content||item.text||item.html||'');
+      if(value)return value;
+    }
+  }
+  return '';
+}
+async function getCardName(detailUrl,env){
+  let fetchStatus='not_attempted';
+  try{
+    const r=await fetch(detailUrl,{headers:{'Accept':'text/html,application/xhtml+xml','Accept-Language':'ja,en-US;q=0.8,en;q=0.6','Referer':OFFICIAL+'/card/'}});
+    fetchStatus=String(r.status);
+    if(r.ok){
+      const name=extractCardName(await r.text());
+      if(name)return {name,source:'fetch',status:fetchStatus};
+    }
+  }catch(e){fetchStatus='fetch_error';}
+  try{
+    const rendered=await env.BROWSER.quickAction('scrape',{
+      url:detailUrl,
+      elements:[
+        {selector:'meta[property="og:title"]'},
+        {selector:'meta[name="twitter:title"]'},
+        {selector:'title'},
+        {selector:'h1'},
+        {selector:'h2'}
+      ],
+      gotoOptions:{waitUntil:'networkidle2'}
+    });
+    if(!rendered.ok)return {name:'',source:'browser',status:'browser_http_'+rendered.status+';fetch_'+fetchStatus};
+    const payload=await rendered.json();
+    const name=extractScrapedCardName(payload);
+    return {name,source:'browser',status:name?'ok':'browser_no_title;fetch_'+fetchStatus};
+  }catch(e){
+    return {name:'',source:'browser',status:'browser_error;fetch_'+fetchStatus};
+  }
 }
 async function search(requestUrl,origin,env){
   const name=(requestUrl.searchParams.get('name')||'').trim();
@@ -67,16 +126,33 @@ async function search(requestUrl,origin,env){
       candidates.push({id,detailUrl:detail.href,preferredExt:EXTS.has(ext)?ext:'jpg'});
     }
     if(!candidates.length)return reply({keyword:name,page,cards:[],message:'公式検索結果からカード詳細リンクを取得できませんでした。'},origin);
-    const query=normalizeName(name),cards=[];
-    // Read detail pages in small batches; never infer an ID from an image filename.
-    for(let i=0;i<candidates.length;i+=6){
-      const checked=await Promise.all(candidates.slice(i,i+6).map(async c=>{
-        try{const cardName=await getCardName(c.detailUrl);if(!cardName||!normalizeName(cardName).includes(query))return null;return {id:c.id,name:cardName,detailUrl:c.detailUrl,preferredExt:c.preferredExt};}
-        catch{return null}
+    const query=normalizeName(name),cards=[],sampleNames=[],fetchNameCount={fetch:0,browser:0},failureSamples=[];
+    // Read official detail pages and verify the displayed card name. A Browser Run scrape is used
+    // when a normal Worker fetch cannot expose the title metadata.
+    for(let i=0;i<candidates.length;i+=4){
+      const checked=await Promise.all(candidates.slice(i,i+4).map(async c=>{
+        try{
+          const result=await getCardName(c.detailUrl,env),cardName=result.name||'';
+          if(cardName){
+            fetchNameCount[result.source]=(fetchNameCount[result.source]||0)+1;
+            if(sampleNames.length<4)sampleNames.push(cardName);
+          }else if(failureSamples.length<3)failureSamples.push(c.id+':'+result.status);
+          if(!cardName||!normalizeName(cardName).includes(query))return null;
+          return {id:c.id,name:cardName,detailUrl:c.detailUrl,preferredExt:c.preferredExt};
+        }catch(e){
+          if(failureSamples.length<3)failureSamples.push(c.id+':'+String(e?.message||e));
+          return null;
+        }
       }));
       for(const card of checked)if(card)cards.push(card);
     }
-    return reply({keyword:name,page,cards},origin);
+    const diagnostics={officialCandidates:candidates.length,namesFromFetch:fetchNameCount.fetch||0,namesFromBrowser:fetchNameCount.browser||0,matches:cards.length,sampleNames,failureSamples};
+    const message=cards.length?'':candidates.length===0
+      ?'公式検索ページからカード詳細リンクを抽出できませんでした（.cardImage候補0件）。'
+      :sampleNames.length===0
+        ?'公式カードIDは'+candidates.length+'件取得しましたが、詳細ページからカード名を読み取れませんでした。詳細取得の状態：'+failureSamples.join(' / ')
+        :'公式カードIDは'+candidates.length+'件取得しましたが、カード名の一致は0件でした。取得した名前の例：'+sampleNames.join(' / ');
+    return reply({keyword:name,page,cards,message,diagnostics},origin);
   }catch(e){
     return reply({error:'SEARCH_FAILED',message:'公式カード検索に失敗しました：'+String(e?.message||e)},origin,502);
   }

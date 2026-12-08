@@ -69,6 +69,7 @@ async function fetchNameResults(keyword,page){
   try{payload=await r.json()}catch{throw Error('WorkerがJSON形式で応答しませんでした。Cloudflare側のworker.jsを更新してください。')}
   if(!r.ok)throw Error(payload?.message||('HTTP '+r.status));
   if(!Array.isArray(payload.cards))throw Error('検索結果の形式が不正です。Workerのバージョンを確認してください。');
+  if(!payload.cards.length&&payload.message)throw Error(payload.message);
   return payload.cards.map(c=>({id:c.id,name:c.name,preferredExt:c.preferredExt||'jpg',detailUrl:c.detailUrl||'',selected:false,ok:false}));
 }
 async function searchByName(){

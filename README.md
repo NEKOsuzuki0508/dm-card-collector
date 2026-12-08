@@ -42,21 +42,14 @@ dmrp21-SP3
 
 ### Cloudflare Workerの設定
 
-1. Cloudflare Dashboardで **Workers & Pages** → **Create** → **Create Worker** を選択します。
-2. Workerのコードを `worker.js` の内容に置き換えてDeployします。
-3. 発行されたWorker URLをコピーします。
-4. DM Card Collectorの「画像取得の詳細設定」にURLを貼り付け、設定を保存します。
+既存のWorker `dm-card-image-proxy` を更新します。Worker URLは変更しません。
 
-Workerは公式ドメイン `dm.takaratomy.co.jp` のカード画像パスだけを中継するよう制限しています。
+1. Cloudflare Dashboardで既存のWorkerを開きます。
+2. **Settings → Bindings** から **Browser Run** bindingを追加し、変数名を正確に `BROWSER` にします。Browser RunはJavaScriptを実行した公式検索ページのDOMを取得するために使います。
+3. **Edit code** でリポジトリの最新の `worker.js` に置き換え、Save and Deployします。
+4. GitHub Pagesのサイトを再読み込みし、カード名検索を試します。
 
-**カード名検索にはCloudflare Browser Run bindingが必要です。** 公式カード検索はJavaScriptで検索結果を描画するため、通常の `fetch()` で取得した初期HTMLを解析すると、検索語と無関係な最新カードが混入します。新しい `worker.js` はBrowser Runで検索ページを実際に描画し、公式のカード詳細リンクからIDを取り出して、詳細ページのカード名と検索語を照合します。
-
-4. Workerの **Settings → Bindings** で **Browser Run** bindingを追加し、変数名を正確に `BROWSER` にします。
-5. Workerコードを保存してDeployします。既存のWorker URLは変更しません。
-6. GitHub Pagesのサイトを再読み込みして検索を試します。
-
-Browser Run bindingが未設定の場合、検索はエラーを表示し、初期表示のカードを誤って候補にすることはありません。
-
+Browser Run bindingが未設定の場合、検索はエラーを表示し、初期表示の最新カードを誤って候補にすることはありません。
 ## 画像URLの形式
 
 このアプリは、カードIDを次の公式画像URL形式に当てはめます。

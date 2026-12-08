@@ -26,10 +26,10 @@
   <main class="page-shell">
     <section class="intro">
       <p class="eyebrow">CARD IMAGE DOWNLOADER</p>
-      <h1>カード画像を、<span>カードID</span>からまとめて取得。</h1>
+      <h1>カード画像を、<span>カード名・カードID</span>からまとめて取得。</h1>
       <p class="intro-text">
-        公式カード画像をプレビューし、取得できた画像をZIPファイルにまとめます。
-        カードIDを1行ずつ貼り付けてください。
+        カード名で公式カード検索を行い、該当カードの画像を一覧表示できます。
+        カードIDを直接入力して取得する従来の機能も利用できます。
       </p>
     </section>
 
@@ -43,7 +43,17 @@
           <span class="count-pill" id="inputCount">0件</span>
         </div>
 
-        <label class="field-label" for="cardIds">カードID一覧</label>
+        <div class="name-search-box">
+          <label class="field-label" for="cardName">カード名から検索</label>
+          <div class="search-row">
+            <input id="cardName" class="text-input" type="search" autocomplete="off" placeholder="例：凶星王ダーク・ヒドラ">
+            <button id="searchNameButton" class="button button-primary" type="button">検索</button>
+          </div>
+          <p class="field-help">カード名の一部でも検索できます。同名カードの再録・別イラストも検索結果に表示します。</p>
+          <button id="nextSearchPageButton" class="button button-secondary next-page-button" type="button" disabled>次の50件を追加</button>
+        </div>
+
+        <label class="field-label" for="cardIds">または、カードID一覧を直接入力</label>
         <textarea id="cardIds" spellcheck="false" autocomplete="off"
           placeholder="dmrp21-SP1&#10;dmrp21-SP2&#10;dmrp21-SP3"></textarea>
         <p class="field-help">

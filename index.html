@@ -38,7 +38,7 @@
         <div class="section-heading">
           <div>
             <p class="eyebrow">STEP 01</p>
-            <h2>カードIDを入力</h2>
+            <h2>カードを検索・指定</h2>
           </div>
           <span class="count-pill" id="inputCount">0件</span>
         </div>
@@ -111,7 +111,7 @@
       <h2>利用上の注意</h2>
       <ul>
         <li>カード画像はデュエル・マスターズ公式サイトから参照します。公式サイトの仕様変更により、画像URLの形式が変わる可能性があります。</li>
-        <li>画像の取得は設定済みのCloudflare Workerを経由します。Workerが停止・削除されている場合は画像を取得できません。</li>
+        <li>カード名検索と画像取得はCloudflare Workerを経由します。検索機能を使うには、リポジトリの最新の worker.js をCloudflare Dashboardにも反映してください。</li>
         <li>ZIP化に失敗した場合は、カードIDや公式サイトの画像配信状況を確認してください。</li>
         <li>取得したカード画像の再配布・公開には権利者の許諾が必要となる場合があります。</li>
       </ul>

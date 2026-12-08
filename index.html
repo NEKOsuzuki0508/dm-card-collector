@@ -28,8 +28,8 @@
       <p class="eyebrow">CARD IMAGE DOWNLOADER</p>
       <h1>カード画像を、<span>カード名・カードID</span>からまとめて取得。</h1>
       <p class="intro-text">
-        カード名で公式カード検索を行い、該当カードの画像を一覧表示できます。
-        カードIDを直接入力して取得する従来の機能も利用できます。
+        カード名で公式カード検索を行い、候補から必要なカードだけを選んで画像をプレビューできます。
+        カードIDを直接入力して候補に追加することもできます。
       </p>
     </section>
 
@@ -49,7 +49,7 @@
             <input id="cardName" class="text-input" type="search" autocomplete="off" placeholder="例：凶星王ダーク・ヒドラ">
             <button id="searchNameButton" class="button button-primary" type="button">検索</button>
           </div>
-          <p class="field-help">カード名の一部でも検索できます。同名カードの再録・別イラストも検索結果に表示します。</p>
+          <p class="field-help">検索時点では画像を取得しません。候補一覧から必要なカードを選択してください。</p>
           <button id="nextSearchPageButton" class="button button-secondary next-page-button" type="button" disabled>次の50件を追加</button>
         </div>
 
@@ -67,7 +67,7 @@
         </div>
 
         <div class="button-row">
-          <button id="previewButton" class="button button-primary" type="button">画像を読み込む</button>
+          <button id="previewButton" class="button button-primary" type="button">選択カードをプレビュー</button>
           <button id="clearButton" class="button button-secondary" type="button">クリア</button>
         </div>
 
@@ -77,24 +77,23 @@
         <div class="section-heading result-heading">
           <div>
             <p class="eyebrow">STEP 02</p>
-            <h2>画像プレビュー</h2>
+            <h2>候補を選択</h2>
           </div>
           <span class="result-count" id="resultCount">0 / 0</span>
         </div>
 
+        <p class="field-help selection-help">チェックしたカードだけがプレビュー・ZIP作成の対象になります。</p>
+        <div id="cardSelectionList" class="selection-list"><div class="empty-state">カード名検索またはカードID入力で候補を追加してください。</div></div>
+        <div class="preview-heading"><p class="eyebrow">STEP 03</p><h2>選択したカードの画像プレビュー</h2></div>
         <div class="progress-track" aria-hidden="true">
           <div id="progressBar" class="progress-bar"></div>
         </div>
         <p id="statusText" class="status-text" role="status" aria-live="polite">
-          カードIDを入力して「画像を読み込む」を押してください。
+          カードを検索・入力し、候補を選択してください。
         </p>
 
         <div id="cardGrid" class="card-grid">
-          <div class="empty-state" id="emptyState">
-            <div class="empty-icon">＋</div>
-            <strong>まだカードがありません</strong>
-            <span>カードIDを入力すると、ここに画像が表示されます。</span>
-          </div>
+          <div class="empty-state" id="emptyState">選択したカードのプレビューはまだありません。</div>
         </div>
 
         <div class="download-area">

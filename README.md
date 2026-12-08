@@ -7,7 +7,8 @@
 - `index.html` — 画面構造
 - `styles.css` — デザイン・レスポンシブ対応
 - `app.js` — カードID処理、画像プレビュー、ZIP生成
-- `worker.js` — 任意のCloudflare Worker画像プロキシ
+- `worker.js` — Cloudflare Worker（公式検索・画像プロキシ）
+- `wrangler.jsonc` — 既存Worker名とBrowser Run bindingの設定
 
 ## GitHub Pagesで公開する
 
@@ -26,43 +27,48 @@
 4. プレビューに成功した画像を **ZIPを作成** で保存します。
 5. カードIDの直接入力やTXTファイルからの読み込みも利用できます。
 
-カードIDの例:
+## Cloudflare Workerの更新
 
-```text
-dmrp21-SP1
-dmrp21-SP2
-dmrp21-SP3
-```
+カード名検索はJavaScriptで描画される公式検索結果を取得するため、Cloudflare Browser Run bindingを使用します。Worker側のBindingがない場合、誤った初期表示カードを候補として返さず、設定不足エラーを返します。
+
+このリポジトリの `wrangler.jsonc` は、既存Worker名 `dm-card-image-proxy` と既存の `workers.dev` URLを維持し、Browser Run bindingを `BROWSER` という名前で定義しています。
+
+### 初回セットアップ／更新手順
+
+1. Node.jsをインストールします。
+2. このリポジトリをPCにCloneするか、最新ファイルを取得します。
+3. ターミナルでリポジトリのフォルダーを開きます。
+4. Cloudflareにログインします。
+
+   ```bash
+   npx wrangler login
+   ```
+
+5. **既存のWorker `dm-card-image-proxy` があるCloudflareアカウントを選択した状態で**、次を実行します。
+
+   ```bash
+   npx wrangler deploy
+   ```
+
+6. デプロイ後、WorkerのURLが次のままであることを確認します。
+
+   ```text
+   https://dm-card-image-proxy.tcg-nekosuzuki.workers.dev/
+   ```
+
+**重要:** 別のCloudflareアカウントを選ぶと、別アカウント側にWorkerが作成される可能性があります。必ず既存Workerを管理しているアカウントを選んでください。Worker名、サブドメイン、URLは変更しないでください。
+
+Browser Run Quick Actionsを使うには、`wrangler.jsonc` のBrowser bindingと、`2026-03-24` 以降の互換性日付が必要です。設定はこのリポジトリに含めています。
 
 ## 画像取得とCORSについて
 
-画像の `img` 表示と、JavaScriptの `fetch()` による画像データ取得は異なります。公式サイト側のCORSポリシーによっては、プレビューできてもブラウザーからZIP用データを取得できないことがあります。
+画像の表示と、JavaScriptの `fetch()` によるZIP用データ取得は異なります。公式サイト側のCORSポリシーによっては、プレビューできてもZIP用データを取得できないことがあります。
 
-カード名検索と画像取得の両方でWorkerを使用します。Cloudflare DashboardのWorkerコードを、リポジトリの最新の `worker.js` に置き換えてDeployしてください。
-
-### Cloudflare Workerの設定
-
-既存のWorker `dm-card-image-proxy` を更新します。Worker URLは変更しません。
-
-1. Cloudflare Dashboardで既存のWorkerを開きます。
-2. **Settings → Bindings** から **Browser Run** bindingを追加し、変数名を正確に `BROWSER` にします。Browser RunはJavaScriptを実行した公式検索ページのDOMを取得するために使います。
-3. **Edit code** でリポジトリの最新の `worker.js` に置き換え、Save and Deployします。
-4. GitHub Pagesのサイトを再読み込みし、カード名検索を試します。
-
-Browser Run bindingが未設定の場合、検索はエラーを表示し、初期表示の最新カードを誤って候補にすることはありません。
-## 画像URLの形式
-
-このアプリは、カードIDを次の公式画像URL形式に当てはめます。
-
-```
-https://dm.takaratomy.co.jp/wp-content/card/cardimage/{カードID}.jpg
-```
-
-公式サイト側でファイル名・拡張子・配信方式が変更された場合、`app.js` の `imageUrl()` を修正する必要があります。
+画像IDは公式カード詳細ページへのリンクから取得し、詳細ページのカード名が検索語に一致することを確認してから候補にします。カード画像URLのファイル名からIDを推測する処理は、カード名検索では使用しません。
 
 ## 注意事項
 
 - 本アプリは非公式のファン制作ツールであり、タカラトミーとは関係ありません。
 - カード画像の権利は各権利者に帰属します。
 - 取得した画像の再配布・公開・商用利用は、権利者の許諾や利用条件を確認してください。
-- 公式サイトへの過度な連続アクセスは避けてください。
+- 公式サイトやBrowser Runへの過度な連続アクセスは避けてください。

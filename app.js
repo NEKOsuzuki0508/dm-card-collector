@@ -26,7 +26,7 @@ async function fetchNameResults(keyword,page){
   if(!r.ok)throw Error('HTTP '+r.status+' '+html.slice(0,160));
   const doc=new DOMParser().parseFromString(html,'text/html');
   const found=[],seen=new Set();
-  const imagePattern=/\/wp-content\/card\/cardimage\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,79})\.(jpg|jpeg|png|webp)/ig;
+  const imagePattern=/\/wp-content\/card\/(?:cardimage|cardthumb)\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,79})\.(jpg|jpeg|png|webp)/ig;
   const candidates=[];
   const add=(value,owner)=>{
     if(!value)return;

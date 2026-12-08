@@ -23,37 +23,29 @@ function decodeHtml(s){
 function cleanText(s){
   return decodeHtml(String(s||'').replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim();
 }
-function extractCardName(html){
-  const h1=html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
-  if(h1){const value=cleanText(h1[1]);if(value&&value!=='カード検索')return value;}
-  const og=html.match(/<meta\b[^>]*property=["']og:title["'][^>]*>/i);
-  if(og){const value=cleanText(readAttr(og[0],'content')).replace(/\s*\|\s*デュエル・マスターズ.*$/,'').trim();if(value)return value;}
-  const title=html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-  return title?cleanText(title[1]).replace(/\s*\|\s*デュエル・マスターズ.*$/,'').trim():'';
-}
-function normalizeName(s){
-  return String(s||'').normalize('NFKC').toLocaleLowerCase('ja').replace(/[\s\p{P}\p{S}]/gu,'');
-}
-function attributeMap(item){
-  const map={};for(const a of item.attributes||[])map[String(a.name||'').toLowerCase()]=a.value;return map;
-}
 function cleanCardTitle(value){
-  const name=cleanText(value).replace(/\\s*\\|\\s*デュエル・マスターズ.*$/,'').trim();
+  const name=cleanText(value).replace(/\s*\|\s*デュエル・マスターズ.*$/,'').trim();
   if(!name||name==='カード検索'||name==='デュエル・マスターズ')return '';
   return name;
 }
 function extractCardName(html){
-  const metaTags=String(html||'').match(/<meta\\b[^>]*>/gi)||[];
+  const source=String(html||'');
+  const metaTags=source.match(/<meta\b[^>]*>/gi)||[];
   for(const tag of metaTags){
-    const attrs={property:readAttr(tag,'property').toLowerCase(),name:readAttr(tag,'name').toLowerCase(),content:readAttr(tag,'content')};
+    const attrs={
+      property:readAttr(tag,'property').toLowerCase(),
+      name:readAttr(tag,'name').toLowerCase(),
+      content:readAttr(tag,'content')
+    };
     if(attrs.property==='og:title'||attrs.name==='twitter:title'){
-      const value=cleanCardTitle(attrs.content);if(value)return value;
+      const value=cleanCardTitle(attrs.content);
+      if(value)return value;
     }
   }
-  for(const tagName of ['h1','h2','title']){
-    const re=new RegExp('<'+tagName+'\\\\b[^>]*>([\\\\s\\\\S]*?)<\\\\/'+tagName+'>','i');
-    const m=String(html||'').match(re);
-    if(m){const value=cleanCardTitle(m[1]);if(value)return value;}
+  const heading=source.match(/<(h1|h2|title)\b[^>]*>([\s\S]*?)<\/\1>/i);
+  if(heading){
+    const value=cleanCardTitle(heading[2]);
+    if(value)return value;
   }
   return '';
 }

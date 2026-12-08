@@ -167,9 +167,12 @@ function extractSearchCandidates(html){
     const id=detail.searchParams.get('id')||'';
     if(!ID.test(id)||seen.has(id.toLowerCase()))continue;
     seen.add(id.toLowerCase());
-    const src=readAttr(tag,'src');
-    const ext=(src.match(/\.([a-z0-9]+)(?:[?#]|$)/i)||[])[1]?.toLowerCase()||'jpg';
-    candidates.push({id,detailUrl:detail.href,preferredExt:EXTS.has(ext)?ext:'jpg'});
+    const src=readAttr(tag,'src')||readAttr(tag,'data-src')||readAttr(tag,'data-original');
+    const file=src.split(/[?#]/)[0].split('/').pop()||'';
+    const imageMatch=file.match(/^([a-zA-Z0-9][a-zA-Z0-9_-]{0,79})\.(jpg|jpeg|png|webp)$/i);
+    const imageId=imageMatch&&ID.test(imageMatch[1])?imageMatch[1]:id;
+    const ext=(imageMatch?.[2]||'jpg').toLowerCase();
+    candidates.push({id,imageId,detailUrl:detail.href,preferredExt:EXTS.has(ext)?ext:'jpg'});
   }
   return {candidates,imageTagCount:tags.length};
 }
@@ -220,7 +223,7 @@ async function search(requestUrl,origin,env){
             if(sampleNames.length<4)sampleNames.push(cardName);
           }else if(failureSamples.length<3)failureSamples.push(c.id+':'+result.status);
           if(!cardName||!normalizeName(cardName).includes(query))return null;
-          return {id:c.id,name:cardName,detailUrl:c.detailUrl,preferredExt:c.preferredExt};
+          return {id:c.id,imageId:c.imageId||c.id,name:cardName,detailUrl:c.detailUrl,preferredExt:c.preferredExt};
         }catch(e){
           if(failureSamples.length<3)failureSamples.push(c.id+':'+String(e?.message||e));
           return null;

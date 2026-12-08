@@ -16,7 +16,54 @@ async function loadImage(c){const extensions=[c.preferredExt,...EXT].filter((x,i
 async function loadEntries(entries,append=false){if(busy||!entries.length)return;const known=new Set(append?cards.map(c=>c.id.toLowerCase()):[]),fresh=entries.filter(c=>{const key=c.id.toLowerCase();if(known.has(key))return false;known.add(key);return true});const total=(append?cards.length:0)+fresh.length;if(!fresh.length){status('追加できる新しいカードがありません。');return}if(total>MAX){status('一度に読み込めるのは'+MAX+'件までです。');return}busy=true;el.preview.disabled=el.clear.disabled=el.search.disabled=el.next.disabled=true;if(!append){cards=[];el.grid.replaceChildren()}const start=cards.length,added=fresh.map(c=>({...c,ok:false}));cards.push(...added);added.forEach(c=>el.grid.append(cardNode(c)));progress(start,cards.length);try{for(let i=0;i<added.length;i++){status('画像確認中：'+(start+i+1)+'/'+cards.length);await loadImage(added[i]);progress(start+i+1,cards.length);if(i<added.length-1)await sleep(220)}status('読み込み完了：'+cards.filter(c=>c.ok).length+'/'+cards.length+'件')}finally{busy=false;el.preview.disabled=el.clear.disabled=false;el.search.disabled=false;el.next.disabled=!searchState.canNext;updateZip()}}
 async function loadAll(){if(busy||searching)return;const {entries,errors}=parse(el.ids.value);if(!entries.length){status(errors[0]||'カードIDを入力してください。');return}await loadEntries(entries,false)}
 
-async function fetchNameResults(keyword,page){const u=new URL(IMAGE_PROXY);u.searchParams.set('action','search');u.searchParams.set('name',keyword);u.searchParams.set('page',String(page));const r=await fetch(u.href,{mode:'cors',credentials:'omit'});if(!r.ok)throw Error('HTTP '+r.status+' '+(await r.text()).slice(0,120));const doc=new DOMParser().parseFromString(await r.text(),'text/html');const found=[],seen=new Set();for(const item of doc.querySelectorAll('.cardImage')){const img=item.matches('img')?item:item.querySelector('img');const candidates=[img?.getAttribute('data-src'),img?.getAttribute('data-original'),img?.getAttribute('data-lazy-src'),img?.getAttribute('src'),item.getAttribute('data-src'),item.getAttribute('src')];const src=candidates.find(v=>v&&v.includes('/wp-content/card/cardimage/'));if(!src)continue;let imageUrl;try{imageUrl=new URL(src.split(',')[0].trim().split(/\s+/)[0],'https://dm.takaratomy.co.jp')}catch{continue}if(imageUrl.hostname!=='dm.takaratomy.co.jp'||!imageUrl.pathname.includes('/wp-content/card/cardimage/'))continue;let filename=imageUrl.pathname.split('/').pop();try{filename=decodeURIComponent(filename)}catch{}const m=filename.match(/^([a-zA-Z0-9][a-zA-Z0-9_-]{0,79})\.(jpg|jpeg|png|webp)$/i);if(!m||seen.has(m[1].toLowerCase()))continue;seen.add(m[1].toLowerCase());const href=item.getAttribute('data-href')||item.closest('[data-href]')?.getAttribute('data-href')||item.getAttribute('href')||img?.closest('a[href]')?.getAttribute('href')||'';let detailUrl='';if(href){try{const d=new URL(href,'https://dm.takaratomy.co.jp');if(d.hostname==='dm.takaratomy.co.jp'&&d.pathname.includes('/card/detail/'))detailUrl=d.href}catch{}}const box=item.closest('li,article')||item.parentElement;const name=img?.getAttribute('alt')||img?.getAttribute('title')||item.getAttribute('data-name')||item.textContent?.trim()||box?.querySelector('[class*="name"],h3,h4')?.textContent?.trim()||'';found.push({id:m[1],name,preferredExt:m[2].toLowerCase(),detailUrl})}return found}
+async function fetchNameResults(keyword,page){
+  const u=new URL(IMAGE_PROXY);
+  u.searchParams.set('action','search');
+  u.searchParams.set('name',keyword);
+  u.searchParams.set('page',String(page));
+  const r=await fetch(u.href,{mode:'cors',credentials:'omit'});
+  const html=await r.text();
+  if(!r.ok)throw Error('HTTP '+r.status+' '+html.slice(0,160));
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  const found=[],seen=new Set();
+  const imagePattern=/(?:https?:)?\\?\/?\\?\/?dm\\.takaratomy\\.co\\.jp\\?\/?wp-content\\?\/card\\?\/cardimage\\?\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,79})\\.(jpg|jpeg|png|webp)/ig;
+  const candidates=[];
+  const add=(value,owner)=>{
+    if(!value)return;
+    const text=String(value).replace(/&amp;/g,'&').replace(/\\\\\//g,'/');
+    for(const m of text.matchAll(imagePattern))candidates.push({id:m[1],ext:m[2].toLowerCase(),owner});
+  };
+  for(const el of doc.querySelectorAll('*')){
+    for(const attr of ['src','data-src','data-original','data-lazy-src','data-image','href','srcset','data-href','style']){
+      add(el.getAttribute(attr),el);
+    }
+  }
+  // Some WordPress themes embed card image URLs in inline scripts or JSON.
+  add(doc.documentElement.innerHTML,doc.body);
+  for(const item of candidates){
+    const key=item.id.toLowerCase();
+    if(seen.has(key))continue;
+    seen.add(key);
+    const owner=item.owner;
+    const box=owner?.closest?.('.cardImage,li,article,[class*="card"]')||owner?.parentElement;
+    const img=owner?.matches?.('img')?owner:owner?.querySelector?.('img');
+    const name=img?.getAttribute('alt')||img?.getAttribute('title')||
+      owner?.getAttribute?.('data-name')||
+      box?.querySelector?.('[class*="name"],h3,h4')?.textContent?.trim()||
+      box?.textContent?.trim()||'';
+    let detailUrl='';
+    const link=owner?.closest?.('a[href]')||box?.querySelector?.('a[href]');
+    const href=owner?.getAttribute?.('data-href')||link?.getAttribute('href')||'';
+    if(href){
+      try{
+        const d=new URL(href,'https://dm.takaratomy.co.jp');
+        if(d.hostname==='dm.takaratomy.co.jp'&&d.pathname.includes('/card/detail/'))detailUrl=d.href;
+      }catch{}
+    }
+    found.push({id:item.id,name,preferredExt:item.ext,detailUrl});
+  }
+  return found;
+}
 async function searchByName(){if(busy||searching)return;const keyword=el.name.value.trim();if(!keyword){status('検索するカード名を入力してください。');el.name.focus();return}searching=true;searchState={keyword,page:0,canNext:false};el.search.disabled=el.next.disabled=true;try{status('公式カード検索で「'+keyword+'」を検索しています…');const found=await fetchNameResults(keyword,1);if(!found.length){status('一致するカード画像が見つかりませんでした。公式検索結果の画像形式が変更された可能性があります。');return}searchState={keyword,page:1,canNext:found.length>=50&&MAX>found.length};el.ids.value=found.map(c=>c.id).join('\n');el.ids.dispatchEvent(new Event('input'));searching=false;await loadEntries(found,false);status('カード名検索完了：「'+keyword+'」／'+found.length+'件')}catch(e){status('カード名検索に失敗しました：'+e.message+'。Cloudflare Workerを更新してください。')}finally{searching=false;el.search.disabled=false;el.next.disabled=!searchState.canNext}}
 async function loadNextSearchPage(){if(busy||searching||!searchState.canNext)return;const page=searchState.page+1,keyword=searchState.keyword;searching=true;el.search.disabled=el.next.disabled=true;try{status('検索結果の続き（'+page+'ページ目）を取得しています…');const found=await fetchNameResults(keyword,page);if(!found.length){searchState.canNext=false;status('続きの検索結果はありません。');return}const known=new Set(cards.map(c=>c.id.toLowerCase())),added=found.filter(c=>!known.has(c.id.toLowerCase()));if(!added.length){searchState.canNext=false;status('新しいカード画像はありません。');return}if(cards.length+added.length>MAX){status('一度に読み込めるのは'+MAX+'件までです。');searchState.canNext=false;return}searchState.page=page;searchState.canNext=page<4&&found.length>=50&&cards.length+added.length<MAX;el.ids.value=[...parse(el.ids.value).entries.map(c=>c.id),...added.map(c=>c.id)].join('\n');el.ids.dispatchEvent(new Event('input'));searching=false;await loadEntries(added,true);status('検索結果を追加しました：合計'+cards.length+'件')}catch(e){status('続きの検索結果を取得できませんでした：'+e.message)}finally{searching=false;el.search.disabled=false;el.next.disabled=!searchState.canNext}}
 

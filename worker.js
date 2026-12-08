@@ -36,6 +36,12 @@ function cleanCardTitle(value){
   if(!name||name==='カード検索'||name==='デュエル・マスターズ')return '';
   return name;
 }
+function normalizeName(value){
+  return String(value||'')
+    .normalize('NFKC')
+    .toLocaleLowerCase('ja')
+    .replace(/[\s\p{P}\p{S}]/gu,'');
+}
 function extractCardName(html){
   const source=String(html||'');
   const metaTags=source.match(/<meta\b[^>]*>/gi)||[];

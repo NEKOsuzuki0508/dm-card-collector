@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dm-card-image-proxy",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": true,
+  "browser": {
+    "binding": "BROWSER"
+  }
+}

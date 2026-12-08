@@ -137,35 +137,71 @@ async function getCardName(detailUrl,env){
     return {name:'',source:'browser',status:'browser_error;fetch_'+fetchStatus};
   }
 }
+function buildSearchForm(name,page){
+  const form=new URLSearchParams();
+  form.set('keyword',name);
+  form.append('keyword_type[]','card_name');
+  form.set('sort','release_new');
+  form.set('pagenum',String(page));
+  form.set('samename','show');
+  return form;
+}
+function extractSearchCandidates(html){
+  const tags=String(html||'').match(/<[^>]*class=["'][^"']*\bcardImage\b[^"']*["'][^>]*>/gi)||[];
+  const candidates=[],seen=new Set();
+  for(const tag of tags){
+    const href=readAttr(tag,'data-href')||readAttr(tag,'href');
+    if(!href)continue;
+    let detail;
+    try{detail=new URL(href,OFFICIAL)}catch{continue}
+    if(detail.origin!==OFFICIAL||detail.pathname!=='/card/detail/')continue;
+    const id=detail.searchParams.get('id')||'';
+    if(!ID.test(id)||seen.has(id.toLowerCase()))continue;
+    seen.add(id.toLowerCase());
+    const src=readAttr(tag,'src');
+    const ext=(src.match(/\.([a-z0-9]+)(?:[?#]|$)/i)||[])[1]?.toLowerCase()||'jpg';
+    candidates.push({id,detailUrl:detail.href,preferredExt:EXTS.has(ext)?ext:'jpg'});
+  }
+  return {candidates,imageTagCount:tags.length};
+}
 async function search(requestUrl,origin,env){
   const name=(requestUrl.searchParams.get('name')||'').trim();
   const page=Number.parseInt(requestUrl.searchParams.get('page')||'1',10);
   if(!name||name.length>100)return reply({error:'INVALID_QUERY',message:'カード名は1〜100文字で入力してください。'},origin,400);
   if(!Number.isInteger(page)||page<1||page>4)return reply({error:'INVALID_PAGE',message:'検索ページは1〜4の範囲で指定してください。'},origin,400);
-  if(!env.BROWSER||typeof env.BROWSER.quickAction!=='function'){
-    return reply({error:'BROWSER_BINDING_REQUIRED',message:'Cloudflare WorkerにBrowser Run binding「BROWSER」が設定されていません。WorkerのSettings → BindingsからBrowser Runを追加してください。'},origin,503);
-  }
   try{
-    const rendered=await env.BROWSER.quickAction('scrape',{url:searchUrl(name,page),elements:[{selector:'.cardImage'}],gotoOptions:{waitUntil:'networkidle0'}});
-    if(!rendered.ok){const detail=await rendered.text().catch(()=> '');return reply({error:'BROWSER_RENDER_FAILED',message:'公式カード検索ページの表示に失敗しました。'+detail.slice(0,240)},origin,502);}
-    const payload=await rendered.json();
-    const block=(payload.result||[]).find(x=>x.selector==='.cardImage');
-    const entries=block?.results||[],candidates=[],seen=new Set();
-    for(const item of entries){
-      const attrs=attributeMap(item),href=attrs['data-href']||attrs.href||'';
-      if(!href)continue;
-      let detail;try{detail=new URL(href,OFFICIAL)}catch{continue}
-      if(detail.origin!==OFFICIAL||detail.pathname!='/card/detail/')continue;
-      const id=detail.searchParams.get('id')||'';
-      if(!ID.test(id)||seen.has(id.toLowerCase()))continue;
-      seen.add(id.toLowerCase());
-      const src=attrs.src||'',ext=(src.match(/\.([a-z0-9]+)(?:[?#]|$)/i)||[])[1]?.toLowerCase()||'jpg';
-      candidates.push({id,detailUrl:detail.href,preferredExt:EXTS.has(ext)?ext:'jpg'});
+    // Match the official card search form: POST /card/ with keyword and keyword_type[].
+    const form=buildSearchForm(name,page);
+    const upstream=await fetch(OFFICIAL+'/card/',{
+      method:'POST',
+      headers:{
+        'Accept':'text/html,application/xhtml+xml',
+        'Accept-Language':'ja,en-US;q=0.8,en;q=0.6',
+        'Content-Type':'application/x-www-form-urlencoded',
+        'Origin':OFFICIAL,
+        'Referer':OFFICIAL+'/card/'
+      },
+      body:form.toString(),
+      redirect:'follow'
+    });
+    if(!upstream.ok){
+      return reply({
+        error:'OFFICIAL_SEARCH_FAILED',
+        message:'公式カード検索フォームへのPOSTが失敗しました（HTTP '+upstream.status+'）。',
+        diagnostics:{status:upstream.status,finalUrl:upstream.url}
+      },origin,502);
     }
-    if(!candidates.length)return reply({keyword:name,page,cards:[],message:'公式検索結果からカード詳細リンクを取得できませんでした。'},origin);
+    const html=await upstream.text();
+    const parsed=extractSearchCandidates(html);
+    const candidates=parsed.candidates;
+    if(!candidates.length){
+      return reply({
+        keyword:name,page,cards:[],
+        message:'公式検索フォームへのPOST後、カード詳細リンクを取得できませんでした。',
+        diagnostics:{status:upstream.status,finalUrl:upstream.url,htmlLength:html.length,imageTagCount:parsed.imageTagCount,keywordPresent:html.includes(name)}
+      },origin);
+    }
     const query=normalizeName(name),cards=[],sampleNames=[],fetchNameCount={fetch:0,browser:0},failureSamples=[];
-    // Read official detail pages and verify the displayed card name. A Browser Run scrape is used
-    // when a normal Worker fetch cannot expose the title metadata.
     for(let i=0;i<candidates.length;i+=4){
       const checked=await Promise.all(candidates.slice(i,i+4).map(async c=>{
         try{
@@ -183,12 +219,21 @@ async function search(requestUrl,origin,env){
       }));
       for(const card of checked)if(card)cards.push(card);
     }
-    const diagnostics={officialCandidates:candidates.length,namesFromFetch:fetchNameCount.fetch||0,namesFromBrowser:fetchNameCount.browser||0,matches:cards.length,sampleNames,failureSamples};
-    const message=cards.length?'':candidates.length===0
-      ?'公式検索ページからカード詳細リンクを抽出できませんでした（.cardImage候補0件）。'
-      :sampleNames.length===0
-        ?'公式カードIDは'+candidates.length+'件取得しましたが、詳細ページからカード名を読み取れませんでした。詳細取得の状態：'+failureSamples.join(' / ')
-        :'公式カードIDは'+candidates.length+'件取得しましたが、カード名の一致は0件でした。取得した名前の例：'+sampleNames.join(' / ');
+    const diagnostics={
+      method:'POST',
+      endpoint:OFFICIAL+'/card/',
+      submittedFields:{keyword:name,'keyword_type[]':'card_name',sort:'release_new',pagenum:String(page),samename:'show'},
+      officialCandidates:candidates.length,
+      imageTagCount:parsed.imageTagCount,
+      namesFromFetch:fetchNameCount.fetch||0,
+      namesFromBrowser:fetchNameCount.browser||0,
+      matches:cards.length,
+      sampleNames,
+      failureSamples
+    };
+    const message=cards.length?'':sampleNames.length===0
+      ?'公式カードIDは'+candidates.length+'件取得しましたが、詳細ページからカード名を読み取れませんでした。詳細取得の状態：'+failureSamples.join(' / ')
+      :'公式カードIDは'+candidates.length+'件取得しましたが、カード名の一致は0件でした。取得した名前の例：'+sampleNames.join(' / ');
     return reply({keyword:name,page,cards,message,diagnostics},origin);
   }catch(e){
     return reply({error:'SEARCH_FAILED',message:'公式カード検索に失敗しました：'+String(e?.message||e)},origin,502);

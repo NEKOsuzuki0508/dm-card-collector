@@ -110,7 +110,7 @@
       <h2>利用上の注意</h2>
       <ul>
         <li>カード画像はデュエル・マスターズ公式サイトから参照します。公式サイトの仕様変更により、画像URLの形式が変わる可能性があります。</li>
-        <li>カード名検索はCloudflare Browser Run bindingを設定したWorkerで処理します。既存WorkerのSettings → BindingsでBrowser Run bindingを追加し、変数名をBROWSERにしてください。その後、リポジトリの最新のworker.jsをDeployしてください。Worker URLは変更不要です。</li>
+        <li>カード名検索にはCloudflare Browser Run bindingが必要です。リポジトリのwrangler.jsoncを使って既存Workerを更新してください。設定手順はREADMEを参照してください。Worker URLは変更不要です。</li>
         <li>ZIP化に失敗した場合は、カードIDや公式サイトの画像配信状況を確認してください。</li>
         <li>取得したカード画像の再配布・公開には権利者の許諾が必要となる場合があります。</li>
       </ul>

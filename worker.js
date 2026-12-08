@@ -23,6 +23,14 @@ function decodeHtml(s){
 function cleanText(s){
   return decodeHtml(String(s||'').replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim();
 }
+function attributeMap(item){
+  const map={};
+  for(const attribute of item?.attributes||[]){
+    const name=String(attribute?.name||'').toLowerCase();
+    if(name)map[name]=String(attribute.value??'');
+  }
+  return map;
+}
 function cleanCardTitle(value){
   const name=cleanText(value).replace(/\s*\|\s*デュエル・マスターズ.*$/,'').trim();
   if(!name||name==='カード検索'||name==='デュエル・マスターズ')return '';

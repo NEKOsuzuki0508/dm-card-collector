@@ -16,34 +16,30 @@ function searchUrl(name,page){
 
 async function inspectSearch(requestUrl,origin,env){
   const name=(requestUrl.searchParams.get('name')||'凶星王ダーク・ヒドラ').trim();
-  const targetUrl=searchUrl(name,1);
-  if(!env.BROWSER||typeof env.BROWSER.script!=='function'){
-    return reply({error:'BROWSER_SCRIPT_UNAVAILABLE',message:'Browser Run script() が利用できません。'},origin,503);
+  if(!env.BROWSER||typeof env.BROWSER.quickAction!=='function'){
+    return reply({error:'BROWSER_BINDING_REQUIRED',message:'Browser Run binding「BROWSER」が設定されていません。'},origin,503);
   }
-  const code=`async ({ page }) => {
-    await page.goto(${JSON.stringify(targetUrl)},{waitUntil:'networkidle2',timeout:60000});
-    return await page.evaluate(() => {
-      const attrs = el => ({
-        tag:el.tagName.toLowerCase(), id:el.id||'', name:el.getAttribute('name')||'',
-        type:el.getAttribute('type')||'', value:el.value??'',
-        placeholder:el.getAttribute('placeholder')||'', text:(el.innerText||el.textContent||'').trim().slice(0,100),
-        checked:!!el.checked, className:typeof el.className==='string'?el.className:''
-      });
-      return {
-        url:location.href,title:document.title,
-        forms:[...document.forms].map(f=>({id:f.id,action:f.action,method:f.method,inputs:[...f.querySelectorAll('input,select,textarea,button')].map(attrs)})).slice(0,12),
-        controls:[...document.querySelectorAll('input,select,textarea,button')].map(attrs).slice(0,60),
-        cardImageCount:document.querySelectorAll('.cardImage').length,
-        firstCards:[...document.querySelectorAll('.cardImage')].slice(0,5).map(el=>({attrs:attrs(el),html:el.outerHTML.slice(0,400)}))
-      };
-    });
-  }`;
   try{
-    const rendered=await env.BROWSER.script(code,{library:'playwright',timeout:60000});
-    const text=await rendered.text();
-    let payload;try{payload=JSON.parse(text)}catch{payload={raw:text.slice(0,6000)}}
-    if(!rendered.ok)return reply({error:'INSPECT_FAILED',status:rendered.status,payload},origin,502);
-    return reply({keyword:name,diagnostics:payload.result??payload},origin);
+    const selectors=['form','input','button','select','textarea','.cardImage'];
+    const rendered=await env.BROWSER.quickAction('scrape',{
+      url:searchUrl(name,1),
+      elements:selectors.map(selector=>({selector})),
+      gotoOptions:{waitUntil:'networkidle0',timeout:60000}
+    });
+    const raw=await rendered.text();
+    let payload;try{payload=JSON.parse(raw)}catch{payload={raw:raw.slice(0,4000)}}
+    if(!rendered.ok)return reply({error:'INSPECT_FAILED',status:rendered.status,details:payload},origin,502);
+    const groups=Array.isArray(payload.result)?payload.result:[];
+    const diagnostics=groups.map(group=>({
+      selector:group.selector,
+      count:(group.results||[]).length,
+      results:(group.results||[]).slice(0,30).map(item=>({
+        attributes:attributeMap(item),
+        text:String(item.text||'').slice(0,160),
+        html:String(item.html||'').slice(0,700)
+      }))
+    }));
+    return reply({keyword:name,requestedUrl:searchUrl(name,1),diagnostics},origin);
   }catch(e){
     return reply({error:'INSPECT_FAILED',message:String(e?.message||e)},origin,502);
   }

@@ -4,7 +4,7 @@ const BASE=OFFICIAL+'/wp-content/card/cardimage/';
 const EXTS=new Set(['jpg','jpeg','png','webp']);
 const ID=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/;
 function cors(origin,type='text/plain; charset=utf-8'){return {'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Vary':'Origin','X-Content-Type-Options':'nosniff','Content-Type':type};}
-function searchUrl(name,page){const v={suggest:'on',keyword:name,keyword_type:['card_name'],culture_cond:['単色','多色'],pagenum:String(page),samename:'show',sort:'release_new'};const u=new URL('/card/',OFFICIAL);u.searchParams.set('v',JSON.stringify(v));return u.href;}
+function searchUrl(name,page){const v={suggest:'on',keyword:name,keyword_type:['card_name'],pagenum:String(page),samename:'show',sort:'release_new'};const u=new URL('/card/',OFFICIAL);u.searchParams.set('v',JSON.stringify(v));return u.href;}
 async function search(requestUrl,origin){
   const name=(requestUrl.searchParams.get('name')||'').trim(),page=Number.parseInt(requestUrl.searchParams.get('page')||'1',10);
   if(!name||name.length>100)return new Response('カード名は1〜100文字で入力してください。',{status:400,headers:cors(origin)});
